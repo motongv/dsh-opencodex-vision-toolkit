@@ -1,0 +1,87 @@
+import type { Agent } from '@deepseek-ai/dsh-agent'
+import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
+import type { Context } from '@deepseek-ai/cordis'
+
+export const ACTIVATE_TOOL = 'opencodex_vision_activate'
+
+function toolName(definition: ToolDefinition): string {
+  const compatible = definition as ToolDefinition & { name?: string; function?: { name?: string } }
+  const name = compatible.name ?? compatible.function?.name
+  if (!name) throw new Error('DSH returned a tool definition without a name')
+  return name
+}
+
+interface ExposureState {
+  active: boolean
+  toolDisposers: Array<() => void>
+  hideActivation?: () => void
+}
+
+export class ProgressiveVisionExposure {
+  readonly activationTool: ToolDefinition
+  private readonly states = new Map<Agent, ExposureState>()
+  private installed = false
+
+  constructor(private readonly ctx: Context, private readonly createTools: () => ToolDefinition[]) {
+    this.activationTool = defineTool({
+      name: ACTIVATE_TOOL,
+      description: 'Activate OpenCodex visual tools for this Agent after loading the opencodex-vision Skill. This bootstrap disappears after success.',
+      parameters: {},
+      output: {
+        schema: { type: 'json' },
+        render: (_args, value) => [{ type: 'text', text: JSON.stringify(value, null, 2) }],
+      },
+      execute: async (_args, exec) => {
+        if (!exec.agent) throw new Error(`${ACTIVATE_TOOL} requires an Agent session`)
+        return this.activate(exec.agent)
+      },
+    })
+  }
+
+  install(): () => void {
+    if (this.installed) throw new Error('progressive vision exposure is already installed')
+    this.installed = true
+    const disposers = [
+      this.ctx.on('agent/created', ({ agent }) => { this.attach(agent) }),
+      this.ctx.on('agent/disposed', ({ agent }) => { this.detach(agent) }),
+    ]
+    for (const agent of this.ctx.agents.list()) this.attach(agent)
+    return () => {
+      if (!this.installed) return
+      this.installed = false
+      for (const dispose of disposers.reverse()) dispose()
+      for (const agent of [...this.states.keys()]) this.detach(agent)
+    }
+  }
+
+  private attach(agent: Agent): void {
+    if (!this.states.has(agent)) this.states.set(agent, { active: false, toolDisposers: [] })
+  }
+
+  private detach(agent: Agent): void {
+    const state = this.states.get(agent)
+    if (!state) return
+    state.hideActivation?.()
+    for (const dispose of state.toolDisposers.reverse()) dispose()
+    this.states.delete(agent)
+  }
+
+  private activate(agent: Agent): { activated: boolean; tools: string[] } {
+    this.attach(agent)
+    const state = this.states.get(agent)
+    if (!state) throw new Error('failed to create Agent vision state')
+    if (state.active) return { activated: false, tools: this.createTools().map(toolName) }
+    const definitions = this.createTools()
+    const registered: Array<() => void> = []
+    try {
+      for (const definition of definitions) registered.push(agent.ctx.tools.register(definition))
+      state.hideActivation = agent.ctx.tools.restrict({ deny: [ACTIVATE_TOOL] })
+      state.active = true
+      state.toolDisposers = registered
+      return { activated: true, tools: definitions.map(toolName) }
+    } catch (error) {
+      for (const dispose of registered.reverse()) dispose()
+      throw error
+    }
+  }
+}

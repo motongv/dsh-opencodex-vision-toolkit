@@ -1,0 +1,1 @@
+{"version":3,"file":"skill.js","sourceRoot":"","sources":["../src/skill.ts"],"names":[],"mappings":"AAEA,MAAM,CAAC,MAAM,UAAU,GAAG,kBAAkB,CAAA;AAE5C,MAAM,CAAC,MAAM,aAAa,GAAG;;;;;;;;;;;;kXAYqV,CAAA;AAElX,MAAM,CAAC,MAAM,sBAAsB,GAAsB;IACvD,IAAI,EAAE,UAAU;IAChB,WAAW,EAAE,oFAAoF;IACjG,SAAS,EAAE,4GAA4G;IACvH,MAAM,EAAE,SAAS;IACjB,OAAO,EAAE,aAAa;CACvB,CAAA"}

@@ -1,0 +1,3 @@
+- insert:
+    - id: opencodex-vision-toolkit
+      name: '@motongv/dsh-opencodex-vision-toolkit'

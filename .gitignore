@@ -1,0 +1,7 @@
+node_modules/
+coverage/
+*.log
+*.tmp
+.env
+.DS_Store
+.dsh-opencodex-vision/
